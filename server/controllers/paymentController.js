@@ -1,16 +1,20 @@
 import Razorpay from 'razorpay';
 import crypto from 'crypto';
 
-// Initialize Razorpay SDK
-let razorpay;
-try {
-  razorpay = new Razorpay({
-    key_id: process.env.RAZORPAY_KEY_ID || 'rzp_test_mockKeyId123456',
-    key_secret: process.env.RAZORPAY_KEY_SECRET || 'mockKeySecret1234567890'
-  });
-} catch (error) {
-  console.log('Razorpay SDK initialization failed, utilizing sandbox fallbacks.');
-}
+// Helper to get active Razorpay SDK instance
+const getRazorpayInstance = () => {
+  const key_id = process.env.RAZORPAY_KEY_ID?.trim();
+  const key_secret = process.env.RAZORPAY_KEY_SECRET?.trim();
+  if (!key_id || !key_secret || key_id.startsWith('rzp_test_mock')) {
+    return null;
+  }
+  try {
+    return new Razorpay({ key_id, key_secret });
+  } catch (err) {
+    console.error('Razorpay SDK initialization error:', err.message);
+    return null;
+  }
+};
 
 // @desc    Create Razorpay order
 // @route   POST /api/payment/order
@@ -18,49 +22,29 @@ try {
 const createPaymentOrder = async (req, res) => {
   const { amount } = req.body;
 
-  if (!amount) {
-    return res.status(400).json({ message: 'Amount is required' });
+  const amountInRupees = Number(amount);
+  if (!amountInRupees || amountInRupees <= 0) {
+    return res.status(400).json({ message: 'A valid payment amount is required' });
   }
 
   const options = {
-    amount: Math.round(Number(amount) * 100), // convert to paise
+    amount: Math.round(amountInRupees * 100), // convert to paise
     currency: 'INR',
     receipt: `receipt_${Date.now()}`
   };
 
-  // If mock keys are present or SDK is missing, utilize simulated order
-  const isMockKey = process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_ID.startsWith('rzp_test_mock');
+  const razorpay = getRazorpayInstance();
   
-  if (isMockKey || !razorpay) {
-    // Simulated order object matching Razorpay structure
-    const mockOrder = {
-      id: `order_mock_${Math.random().toString(36).substring(2, 11)}`,
-      entity: 'order',
-      amount: options.amount,
-      currency: options.currency,
-      receipt: options.receipt,
-      status: 'created',
-      created_at: Math.floor(Date.now() / 1000)
-    };
-    return res.json(mockOrder);
+  if (!razorpay) {
+    return res.status(500).json({ message: 'Razorpay is not configured properly in server .env (RAZORPAY_KEY_ID & RAZORPAY_KEY_SECRET required).' });
   }
 
   try {
     const order = await razorpay.orders.create(options);
     res.json(order);
   } catch (error) {
-    // Fallback to simulated flow if API fails
-    console.error('Razorpay API error, falling back to simulated order:', error.message);
-    const mockOrder = {
-      id: `order_mock_${Math.random().toString(36).substring(2, 11)}`,
-      entity: 'order',
-      amount: options.amount,
-      currency: options.currency,
-      receipt: options.receipt,
-      status: 'created',
-      created_at: Math.floor(Date.now() / 1000)
-    };
-    res.json(mockOrder);
+    console.error('Razorpay API order creation error details:', error?.error?.description || error?.message || error);
+    res.status(502).json({ message: error?.error?.description || 'Unable to create Razorpay order' });
   }
 };
 
@@ -70,19 +54,19 @@ const createPaymentOrder = async (req, res) => {
 const verifyPaymentSignature = async (req, res) => {
   const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = req.body;
 
-  if (!razorpay_order_id || !razorpay_payment_id) {
+  if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
     return res.status(400).json({ message: 'Missing payment signature details' });
   }
 
-  // Handle mock orders instantly
-  if (razorpay_order_id.startsWith('order_mock_')) {
-    return res.json({ status: 'success', message: 'Mock payment verified' });
+  const keySecret = process.env.RAZORPAY_KEY_SECRET?.trim();
+  if (!keySecret) {
+    return res.status(500).json({ message: 'Razorpay secret is not configured in server .env' });
   }
 
   try {
     const text = `${razorpay_order_id}|${razorpay_payment_id}`;
     const generated_signature = crypto
-      .createHmac('sha256', process.env.RAZORPAY_KEY_SECRET || 'mockKeySecret1234567890')
+      .createHmac('sha256', keySecret)
       .update(text)
       .digest('hex');
 
@@ -96,4 +80,16 @@ const verifyPaymentSignature = async (req, res) => {
   }
 };
 
-export { createPaymentOrder, verifyPaymentSignature };
+// @desc    Get Razorpay Public Key ID
+// @route   GET /api/payment/key
+// @access  Private
+const getRazorpayKey = async (req, res) => {
+  const keyId = process.env.RAZORPAY_KEY_ID?.trim();
+  if (!keyId) {
+    return res.status(500).json({ message: 'Razorpay key ID is not configured' });
+  }
+
+  res.json({ keyId });
+};
+
+export { createPaymentOrder, verifyPaymentSignature, getRazorpayKey };

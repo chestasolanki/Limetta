@@ -4,12 +4,10 @@ import { AppContext } from '../context/AppContext';
 import { motion } from 'framer-motion';
 
 const AboutContact = () => {
-  const { addInquiry } = useContext(AppContext);
+  const { addInquiry, user } = useContext(AppContext);
   
   // Feedback & Question Form State
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [inquiryType, setInquiryType] = useState('Ask a Question'); // Ask a Question | Submit Feedback
+  const [inquiryType, setInquiryType] = useState('Submit Feedback'); // Submit Feedback | Ask a Question
   const [message, setMessage] = useState('');
   const [formSubmitted, setFormSubmitted] = useState(false);
 
@@ -18,21 +16,23 @@ const AboutContact = () => {
 
   const handleContactSubmit = (e) => {
     e.preventDefault();
-    if (!name || !email || !message) return;
+    if (!message.trim()) return;
     
+    // Automatically use user credentials
+    const senderName = user?.name || 'Guest Client';
+    const senderEmail = user?.email || 'guest@limetta.com';
+    const senderPhone = user?.phone || user?.contact || 'Not provided';
+
     // Add to global admin queue
     addInquiry({ 
-      name, 
-      email, 
-      phone: 'Not provided', 
+      name: senderName, 
+      email: senderEmail, 
+      phone: senderPhone, 
       subject: inquiryType, 
       message 
     });
     
     setFormSubmitted(true);
-    setName('');
-    setEmail('');
-    setInquiryType('Ask a Question');
     setMessage('');
     
     setTimeout(() => setFormSubmitted(false), 6000);
@@ -122,33 +122,26 @@ const AboutContact = () => {
             ) : (
               <form onSubmit={handleContactSubmit}>
                 
-                {/* Row 1: Name and Email */}
-                <div className="luxury-form-row">
-                  <div className="form-group">
-                    <label>YOUR NAME *</label>
-                    <input 
-                      type="text" 
-                      className="form-control luxury-input" 
-                      placeholder="Name"
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                      required
-                    />
-                  </div>
-                  <div className="form-group">
-                    <label>EMAIL ADDRESS *</label>
-                    <input 
-                      type="email" 
-                      className="form-control luxury-input" 
-                      placeholder="you@email.com"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      required
-                    />
-                  </div>
+                {/* User Credentials Info Tag */}
+                <div style={{ 
+                  marginBottom: '1.5rem', 
+                  padding: '0.8rem 1.2rem', 
+                  backgroundColor: 'rgba(184, 151, 89, 0.08)', 
+                  border: '1px solid var(--accent-gold)', 
+                  borderRadius: '4px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.6rem',
+                  fontSize: '0.85rem',
+                  color: 'var(--text-heading)'
+                }}>
+                  <User size={16} style={{ color: 'var(--accent-gold-dark)' }} />
+                  <span>
+                    Submitting feedback as: <strong>{user?.name || 'Client'}</strong> ({user?.email || 'N/A'})
+                  </span>
                 </div>
 
-                {/* Row 2: Select Type */}
+                {/* Inquiry Type */}
                 <div className="form-group">
                   <label>INQUIRY TYPE</label>
                   <select 
@@ -156,26 +149,27 @@ const AboutContact = () => {
                     value={inquiryType}
                     onChange={(e) => setInquiryType(e.target.value)}
                   >
-                    <option value="Ask a Question">Ask a Question</option>
                     <option value="Submit Feedback">Submit Feedback</option>
+                    <option value="Ask a Question">Ask a Question</option>
                   </select>
                 </div>
 
-                {/* Row 3: Message Textarea */}
+                {/* Feedback Textarea */}
                 <div className="form-group" style={{ marginBottom: '2rem' }}>
-                  <label>YOUR COMMENT / QUESTION *</label>
+                  <label>WRITE YOUR FEEDBACK *</label>
                   <textarea 
                     className="form-control luxury-textarea" 
-                    placeholder="Type your question or feedback details here..."
+                    placeholder="Write your feedback or comments here..."
                     value={message}
                     onChange={(e) => setMessage(e.target.value)}
+                    rows={5}
                     required
                   />
                 </div>
 
                 {/* Submit button */}
                 <button type="submit" className="btn-primary luxury-submit-btn">
-                  <span>SUBMIT REQUEST</span>
+                  <span>SUBMIT FEEDBACK</span>
                   <span style={{ fontSize: '1.1rem', marginLeft: '0.4rem', position: 'relative', top: '1px' }}>&rarr;</span>
                 </button>
 

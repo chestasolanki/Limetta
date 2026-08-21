@@ -1,5 +1,5 @@
 import express from 'express';
-import { createOrder, getOrders, getOrderById, updateOrderStatus, updateOrderPayment, cancelOrder, deleteOrder } from '../controllers/orderController.js';
+import { createOrder, getOrders, getOrderById, updateOrderStatus, updateOrderPayment, cancelOrder, deleteOrder, resetSales } from '../controllers/orderController.js';
 import { protect, admin } from '../middleware/authMiddleware.js';
 
 const router = express.Router();
@@ -9,6 +9,9 @@ router.use(protect);
 router.route('/')
   .get(getOrders)
   .post(createOrder);
+
+router.route('/reset-sales')
+  .delete(admin, resetSales);
 
 router.route('/:id')
   .get(getOrderById)

@@ -51,6 +51,32 @@ export const AppProvider = ({ children }) => {
   // Store Settings State (Delivery charge defaults to 0 / Free Delivery)
   const [deliveryCharge, setDeliveryCharge] = useState(0);
 
+  // Razorpay Modal State for clean test/simulation payments without SDK alerts
+  const [rzpModalConfig, setRzpModalConfig] = useState({
+    isOpen: false,
+    orderId: null,
+    totalAmount: 0,
+    paymentMethod: 'upi',
+    userDetails: {},
+    resolve: null
+  });
+
+  const closeRzpModal = () => {
+    if (rzpModalConfig.resolve) rzpModalConfig.resolve(false);
+    setRzpModalConfig({ isOpen: false, orderId: null, totalAmount: 0, paymentMethod: 'upi', userDetails: {}, resolve: null });
+  };
+
+  const handleRzpModalSuccess = async (paymentId) => {
+    const { orderId, paymentMethod, totalAmount, resolve } = rzpModalConfig;
+    setRzpModalConfig({ isOpen: false, orderId: null, totalAmount: 0, paymentMethod: 'upi', userDetails: {}, resolve: null });
+    try {
+      await payPendingOrder(orderId, paymentMethod, totalAmount, paymentId, `order_sim_${Date.now()}`);
+      if (resolve) resolve(true);
+    } catch (err) {
+      if (resolve) resolve(false);
+    }
+  };
+
   // Map product schema fields for UI compatibility
   const mapProduct = (p) => {
     if (!p) {
@@ -231,24 +257,31 @@ export const AppProvider = ({ children }) => {
 
   const updateProduct = async (productId, updatedProduct) => {
     try {
+      const payload = {
+        title: updatedProduct.name || updatedProduct.title,
+        description: updatedProduct.description,
+        shortDescription: updatedProduct.shortDescription,
+        materials: updatedProduct.materials,
+        dimensions: updatedProduct.dimensions,
+        features: updatedProduct.features,
+        price: updatedProduct.price,
+        mrp: updatedProduct.mrp,
+        discount: updatedProduct.discount,
+        category: updatedProduct.category,
+        stock: updatedProduct.stock,
+        finishes: updatedProduct.finishes
+      };
+
+      if (Array.isArray(updatedProduct.images) && updatedProduct.images.filter(Boolean).length > 0) {
+        payload.images = updatedProduct.images.filter(Boolean);
+      } else if (updatedProduct.image && typeof updatedProduct.image === 'string') {
+        payload.images = [updatedProduct.image];
+      }
+
       const data = await apiFetch(`/products/${productId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          title: updatedProduct.name || updatedProduct.title,
-          description: updatedProduct.description,
-          shortDescription: updatedProduct.shortDescription,
-          materials: updatedProduct.materials,
-          dimensions: updatedProduct.dimensions,
-          features: updatedProduct.features,
-          price: updatedProduct.price,
-          mrp: updatedProduct.mrp,
-          discount: updatedProduct.discount,
-          category: updatedProduct.category,
-          images: updatedProduct.images && updatedProduct.images.length > 0 ? updatedProduct.images : [updatedProduct.image],
-          stock: updatedProduct.stock,
-          finishes: updatedProduct.finishes
-        })
+        body: JSON.stringify(payload)
       });
       await fetchProducts();
       return data;
@@ -708,7 +741,10 @@ export const AppProvider = ({ children }) => {
           totalPrice: total,
           razorpayOrderId: 'ORD-PENDING-' + Date.now(),
           razorpayPaymentId: 'PAY-PENDING-' + Date.now(),
-          paymentStatus: 'Pending'
+          paymentStatus: 'Pending',
+          shippingCarrier: shippingInfo.shippingCarrier || 'Delhivery Logistics',
+          shippingMethod: shippingInfo.shippingMethod || 'Delhivery Express',
+          expectedDeliveryDate: shippingInfo.expectedDeliveryDate
         })
       });
 
@@ -721,17 +757,23 @@ export const AppProvider = ({ children }) => {
     }
   };
 
-  // Pay Pending Order (Direct UPI / COD Execution without Razorpay)
-  const payPendingOrder = async (orderId, paymentMethod = 'upi', passAmount = 0) => {
+  // Pay Pending Order
+  const payPendingOrder = async (orderId, paymentMethod = 'upi', passAmount = 0, razorpayPaymentId = null, razorpayOrderId = null) => {
     try {
       const isCod = paymentMethod === 'cod';
+      const methodLabel = isCod ? 'COD' : (paymentMethod === 'card' ? 'Credit/Debit Card (Razorpay)' : 'UPI (Razorpay)');
+      if (!isCod && (!razorpayPaymentId || !razorpayOrderId)) {
+        throw new Error('Razorpay payment confirmation is required before marking this order as paid.');
+      }
+
       await apiFetch(`/orders/${orderId}/pay`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           paymentStatus: isCod ? 'Pending' : 'Paid',
-          paymentMethod: isCod ? 'COD' : 'UPI',
-          razorpayPaymentId: `${isCod ? 'COD' : 'UPI'}-${Date.now()}`
+          paymentMethod: methodLabel,
+          razorpayPaymentId: razorpayPaymentId || `${isCod ? 'COD' : paymentMethod.toUpperCase()}-${Date.now()}`,
+          razorpayOrderId: razorpayOrderId || undefined
         })
       });
       await apiFetch('/cart', { method: 'DELETE' }).catch(() => {});
@@ -746,15 +788,125 @@ export const AppProvider = ({ children }) => {
     }
   };
 
+  // Process Razorpay Payment (UPI & Credit/Debit Card)
+  const processRazorpayPayment = async (orderId, totalAmount, paymentMethod = 'upi', userDetails = {}) => {
+    try {
+      const isLoaded = await loadRazorpayScript();
+      if (!isLoaded) {
+        throw new Error('Razorpay SDK failed to load. Please check your internet connection.');
+      }
+
+      // 1. Create order on backend (/api/payment/order)
+      const paymentOrder = await apiFetch('/payment/order', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ amount: totalAmount })
+      });
+
+      const keyRes = await apiFetch('/payment/key');
+      if (!keyRes?.keyId) {
+        throw new Error('Razorpay key is missing.');
+      }
+      const keyId = keyRes.keyId;
+
+      if (!paymentOrder?.id || !paymentOrder?.amount) {
+        throw new Error('Unable to create Razorpay payment order.');
+      }
+
+      return new Promise((resolve, reject) => {
+        const prefillData = {};
+        const fullName = userDetails.fullName || user?.name;
+        if (fullName) prefillData.name = fullName;
+        if (user?.email) prefillData.email = user.email;
+        if (user?.phone) prefillData.contact = user.phone;
+
+        const options = {
+          key: keyId,
+          amount: paymentOrder.amount,
+          currency: paymentOrder.currency || 'INR',
+          name: 'Limetta Luxury Interiors',
+          description: `Order Payment #${orderId}`,
+          order_id: paymentOrder.id,
+          prefill: prefillData,
+          config: {
+            display: {
+              blocks: {
+                upi: {
+                  name: 'UPI / QR Code',
+                  instruments: [
+                    { method: 'upi' }
+                  ]
+                }
+              },
+              sequence: ['block.upi']
+            }
+          },
+          handler: async (response) => {
+            try {
+              if (!response.razorpay_order_id || !response.razorpay_payment_id || !response.razorpay_signature) {
+                throw new Error('Incomplete Razorpay payment response.');
+              }
+
+              // Verify signature on backend
+              await apiFetch('/payment/verify', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  razorpay_order_id: response.razorpay_order_id,
+                  razorpay_payment_id: response.razorpay_payment_id,
+                  razorpay_signature: response.razorpay_signature
+                })
+              });
+
+              // Update order in database
+              await payPendingOrder(
+                orderId,
+                paymentMethod,
+                totalAmount,
+                response.razorpay_payment_id,
+                response.razorpay_order_id
+              );
+              resolve(true);
+            } catch (err) {
+              alert('Payment verification failed: ' + err.message);
+              reject(err);
+            }
+          },
+          theme: {
+            color: '#B89759'
+          },
+          modal: {
+            ondismiss: () => {
+              console.log('Razorpay modal dismissed');
+              resolve(false);
+            }
+          }
+        };
+
+        const rzp = new window.Razorpay(options);
+        rzp.on('payment.failed', function (response) {
+          console.error('Razorpay SDK payment.failed:', response?.error);
+          const errDetail = response?.error?.description || response?.error?.reason || response?.error?.code || 'Payment cancelled or rejected by gateway.';
+          alert(`Razorpay Payment Error: ${errDetail}`);
+          resolve(false);
+        });
+        rzp.open();
+      });
+    } catch (err) {
+      console.error('Error processing Razorpay payment:', err);
+      throw err;
+    }
+  };
+
   // Place Order Legacy Direct Wrapper
   const placeOrder = async (shippingInfo, paymentMethod = 'razorpay') => {
     const createdOrder = await createPendingOrder(shippingInfo);
     const orderId = createdOrder._id || createdOrder.id;
     if (paymentMethod === 'cod') {
-      setRoute('success');
+      await payPendingOrder(orderId, 'cod');
       return orderId;
     }
-    await payPendingOrder(orderId, paymentMethod);
+    await processRazorpayPayment(orderId, 0, paymentMethod, shippingInfo);
     return orderId;
   };
 
@@ -769,7 +921,22 @@ export const AppProvider = ({ children }) => {
     } catch (err) {
       console.error('Error cancelling order:', err.message);
       alert(err.message || 'Failed to cancel order.');
-      return false;
+      throw err;
+    }
+  };
+
+  // Reset all sales data (admin operation)
+  const resetSales = async () => {
+    try {
+      await apiFetch('/orders/reset-sales', {
+        method: 'DELETE'
+      });
+      setOrders([]);
+      return true;
+    } catch (err) {
+      console.error('Error resetting sales:', err.message);
+      alert(err.message || 'Failed to reset sales data.');
+      throw err;
     }
   };
 
@@ -808,6 +975,7 @@ export const AppProvider = ({ children }) => {
         fetchOrders,
         updateOrderStatus,
         cancelUserOrder,
+        resetSales,
         inquiries,
         addInquiry,
         resolveInquiry,
@@ -820,7 +988,11 @@ export const AppProvider = ({ children }) => {
         logout,
         createPendingOrder,
         payPendingOrder,
-        placeOrder
+        processRazorpayPayment,
+        placeOrder,
+        rzpModalConfig,
+        closeRzpModal,
+        handleRzpModalSuccess
       }}
     >
       {children}

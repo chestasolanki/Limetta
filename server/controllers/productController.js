@@ -123,7 +123,9 @@ const updateProduct = async (req, res) => {
       product.mrp = mrp !== undefined ? Number(mrp) : product.mrp;
       product.discount = discount !== undefined ? Number(discount) : product.discount;
       product.category = category || product.category;
-      product.images = images || product.images;
+      if (Array.isArray(images) && images.filter(Boolean).length > 0) {
+        product.images = images.filter(Boolean);
+      }
       product.stock = stock !== undefined ? Number(stock) : product.stock;
       product.rating = rating !== undefined ? Number(rating) : product.rating;
       product.finishes = finishes || product.finishes;

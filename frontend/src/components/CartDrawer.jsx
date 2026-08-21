@@ -10,12 +10,12 @@ const CartDrawer = () => {
     cart, 
     updateCartQuantity, 
     removeFromCart, 
-    setRoute 
+    setRoute,
+    deliveryCharge
   } = useContext(AppContext);
 
   const subtotal = cart.reduce((acc, item) => acc + (item.product?.price || 0) * (item.quantity || 1), 0);
-  const shippingThreshold = 15000;
-  const shippingFee = subtotal >= shippingThreshold ? 0 : 450;
+  const shippingFee = Number(deliveryCharge || 0);
   const total = subtotal + shippingFee;
 
   const handleCheckoutClick = () => {
@@ -128,18 +128,12 @@ const CartDrawer = () => {
                 </div>
                 <div className="summary-row">
                   <span>Shipping</span>
-                  <span>{shippingFee === 0 ? "Complimentary" : `₹${shippingFee}`}</span>
+                  <span>₹{shippingFee.toLocaleString()}</span>
                 </div>
                 <div className="summary-row total">
                   <span>Total</span>
                   <span>₹{total.toLocaleString()}</span>
                 </div>
-
-                <p style={{ fontSize: '0.75rem', color: '#888', marginTop: '1rem', fontStyle: 'italic' }}>
-                  {subtotal >= shippingThreshold 
-                    ? "Your order qualifies for complimentary premium white-glove shipping." 
-                    : `Add ₹${(shippingThreshold - subtotal).toLocaleString()} more to unlock free white-glove shipping.`}
-                </p>
 
                 <button className="btn-primary cart-checkout-btn" onClick={handleCheckoutClick}>
                   Proceed to Checkout

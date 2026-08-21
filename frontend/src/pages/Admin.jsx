@@ -3,7 +3,7 @@ import { AppContext } from '../context/AppContext';
 import { 
   Trash2, Plus, Check, MapPin, Package, MessageSquare, 
   DollarSign, BarChart2, Eye, Award, Inbox, CheckCircle, LogOut,
-  User, Edit2, Shield, UploadCloud, Upload, Image as ImageIcon
+  User, Edit2, Shield, UploadCloud, Upload, Image as ImageIcon, RotateCcw
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { apiFetch } from '../utils/api';
@@ -25,7 +25,8 @@ const Admin = () => {
     addCategory,
     updateProduct,
     deliveryCharge,
-    updateDeliveryCharge
+    updateDeliveryCharge,
+    resetSales
   } = useContext(AppContext);
 
   // Active admin section state: 'overview' | 'catalog' | 'orders' | 'mail' | 'profile'
@@ -47,11 +48,12 @@ const Admin = () => {
     setTimeout(() => setDeliveryChargeSaved(false), 3000);
   };
 
-  // Product Price Edit Modal States
+  // Product Price & Stock Edit Modal States
   const [editingProduct, setEditingProduct] = useState(null);
   const [editMrp, setEditMrp] = useState(0);
   const [editDiscount, setEditDiscount] = useState(0);
   const [editPrice, setEditPrice] = useState(0);
+  const [editStock, setEditStock] = useState(10);
   const [editSuccess, setEditSuccess] = useState(false);
 
   const openEditModal = (prod) => {
@@ -59,7 +61,25 @@ const Admin = () => {
     setEditMrp(prod.mrp || prod.price || 0);
     setEditDiscount(prod.discount || 0);
     setEditPrice(prod.price || 0);
+    setEditStock(prod.stock !== undefined ? prod.stock : 10);
     setEditSuccess(false);
+  };
+
+  const handleQuickRestock = async (prod, currentStock) => {
+    const qtyStr = window.prompt(`Enter stock quantity for "${prod.name}":`, currentStock > 0 ? currentStock : 10);
+    if (qtyStr !== null && qtyStr.trim() !== '') {
+      const newStock = Math.max(0, parseInt(qtyStr, 10) || 0);
+      await updateProduct(prod.id, {
+        name: prod.name || prod.title,
+        stock: newStock,
+        price: prod.price,
+        mrp: prod.mrp,
+        discount: prod.discount,
+        category: prod.category,
+        image: prod.image,
+        images: prod.images
+      });
+    }
   };
 
   const handleMrpDiscountChange = (newMrp, newDisc) => {
@@ -80,11 +100,13 @@ const Admin = () => {
 
     await updateProduct(editingProduct.id, {
       name: editingProduct.name || editingProduct.title,
-      stock: editingProduct.stock,
+      stock: Number(editStock),
       mrp: Number(editMrp),
       discount: Number(editDiscount),
       price: Number(editPrice),
       category: editingProduct.category,
+      image: editingProduct.image,
+      images: editingProduct.images,
       shortDescription: editingProduct.shortDescription,
       description: editingProduct.fullDesc || editingProduct.description
     });
@@ -493,9 +515,32 @@ const Admin = () => {
 
               {/* Dynamic Sales Registry Chart Box */}
               <div style={{ backgroundColor: 'var(--bg-color)', border: '1px solid var(--border-color)', padding: '2rem', marginBottom: '3rem' }}>
-                <h4 style={{ fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.1em', fontWeight: '600', marginBottom: '1.5rem' }}>
-                  Sales Revenue Registry
-                </h4>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
+                  <h4 style={{ fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.1em', fontWeight: '600', margin: 0 }}>
+                    Sales Revenue Registry
+                  </h4>
+
+                  <button 
+                    className="btn-secondary" 
+                    style={{ 
+                      display: 'inline-flex', 
+                      alignItems: 'center', 
+                      gap: '0.4rem', 
+                      padding: '0.4rem 0.8rem', 
+                      fontSize: '0.7rem', 
+                      color: '#C53030', 
+                      borderColor: '#FEB2B2' 
+                    }}
+                    onClick={async () => {
+                      if (window.confirm('Are you sure you want to reset all sales data and order history to 0?')) {
+                        await resetSales();
+                      }
+                    }}
+                  >
+                    <RotateCcw size={12} />
+                    <span>Reset Sales Data</span>
+                  </button>
+                </div>
                 
                 {orders.length === 0 ? (
                   <div style={{ textAlign: 'center', padding: '3rem 0', color: 'var(--text-muted)', fontSize: '0.85rem' }}>
@@ -984,7 +1029,7 @@ const Admin = () => {
                     <form onSubmit={handleSaveEditProduct} style={{ backgroundColor: 'var(--bg-pure)', padding: '2rem', border: '2px solid var(--accent-gold)', marginBottom: '1.5rem', borderRadius: '4px' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
                         <h4 style={{ fontSize: '1rem', textTransform: 'uppercase', letterSpacing: '0.05em', margin: 0, color: 'var(--text-heading)' }}>
-                          Update Price: {editingProduct.name}
+                          Update Price & Stock: {editingProduct.name}
                         </h4>
                         <button 
                           type="button" 
@@ -999,14 +1044,14 @@ const Admin = () => {
                       {editSuccess && (
                         <div className="auth-success-alert" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem', marginBottom: '1rem' }}>
                           <CheckCircle size={16} />
-                          <span>Product price updated successfully.</span>
+                          <span>Product price & stock updated successfully.</span>
                         </div>
                       )}
 
-                      {/* Pricing & Discount Grid */}
-                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '1.5rem', marginBottom: '1.5rem' }}>
+                      {/* Pricing, Discount & Stock Grid */}
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: '1.2rem', marginBottom: '1.5rem' }}>
                         <div className="form-group" style={{ marginBottom: 0 }}>
-                          <label>M.R.P. (Original Price - ₹)</label>
+                          <label>M.R.P. (Original - ₹)</label>
                           <input 
                             type="number" 
                             className="form-control" 
@@ -1029,7 +1074,7 @@ const Admin = () => {
                           />
                         </div>
                         <div className="form-group" style={{ marginBottom: 0 }}>
-                          <label>Selling Price (Auto-Calculated - ₹)</label>
+                          <label>Selling Price (₹)</label>
                           <input 
                             type="number" 
                             className="form-control" 
@@ -1039,11 +1084,24 @@ const Admin = () => {
                             style={{ backgroundColor: 'var(--bg-color)', fontWeight: 'bold' }}
                           />
                         </div>
+                        <div className="form-group" style={{ marginBottom: 0 }}>
+                          <label>Stock Quantity (Pcs)</label>
+                          <input 
+                            type="number" 
+                            className="form-control" 
+                            placeholder="e.g. 15"
+                            value={editStock}
+                            onChange={(e) => setEditStock(e.target.value)}
+                            min="0"
+                            required
+                            style={{ fontWeight: 'bold' }}
+                          />
+                        </div>
                       </div>
 
                       <div style={{ display: 'flex', gap: '1rem' }}>
                         <button type="submit" className="btn-primary" style={{ flex: 1 }}>
-                          Save Price Update
+                          Save Price & Stock Update
                         </button>
                         <button type="button" className="btn-secondary" onClick={() => setEditingProduct(null)}>
                           Cancel
@@ -1082,11 +1140,30 @@ const Admin = () => {
                         </td>
                         <td style={{ padding: '1rem' }}>{product.category}</td>
                         <td style={{ padding: '1rem' }}>
-                          {product.stock > 0 ? (
-                            <span style={{ color: 'var(--text-body)' }}>{product.stock} pcs</span>
-                          ) : (
-                            <span style={{ color: '#B83B3B', fontWeight: '600' }}>Out of Stock</span>
-                          )}
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                            {product.stock > 0 ? (
+                              <span style={{ color: 'var(--text-body)' }}>{product.stock} pcs</span>
+                            ) : (
+                              <span style={{ color: '#B83B3B', fontWeight: '600' }}>Out of Stock</span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => handleQuickRestock(product, product.stock)}
+                              style={{
+                                padding: '0.15rem 0.4rem',
+                                fontSize: '0.65rem',
+                                backgroundColor: 'var(--bg-color)',
+                                border: '1px solid var(--accent-gold)',
+                                color: 'var(--accent-gold-dark)',
+                                borderRadius: '2px',
+                                cursor: 'pointer',
+                                fontWeight: '600'
+                              }}
+                              title="Click to change or replenish stock"
+                            >
+                              + Restock
+                            </button>
+                          </div>
                         </td>
                         <td style={{ padding: '1rem' }}>
                           {product.discount > 0 ? (
@@ -1109,10 +1186,10 @@ const Admin = () => {
                           <button 
                             style={{ color: 'var(--accent-gold-dark)', padding: '0.4rem 0.8rem', marginRight: '0.5rem', background: 'none', border: '1px solid var(--border-color)', borderRadius: '2px', cursor: 'pointer' }}
                             onClick={() => openEditModal(product)}
-                            title="Update Price"
+                            title="Update Price & Stock"
                           >
                             <Edit2 size={15} style={{ verticalAlign: 'middle', marginRight: '0.3rem' }} />
-                            <span style={{ fontSize: '0.75rem', fontWeight: '500' }}>Edit Price</span>
+                            <span style={{ fontSize: '0.75rem', fontWeight: '500' }}>Edit Price & Stock</span>
                           </button>
                           <button 
                             style={{ color: '#B83B3B', padding: '0.4rem 0.6rem', background: 'none', border: '1px solid var(--border-color)', borderRadius: '2px', cursor: 'pointer' }}
@@ -1487,6 +1564,21 @@ const OrderAdminCard = ({ order, updateOrderStatus }) => {
               <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', display: 'block', marginTop: '0.3rem' }}>
                 Method: {order.paymentMethod || 'Razorpay / Online'}
               </span>
+            </div>
+
+            <span style={{ fontSize: '0.7rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)', display: 'block', marginBottom: '0.4rem' }}>Logistics & Delivery</span>
+            <div style={{ fontSize: '0.8rem', color: 'var(--text-body)', lineHeight: '1.5', marginBottom: '1.2rem' }}>
+              <div style={{ fontWeight: '600', color: 'var(--text-heading)' }}>
+                {order.shippingCarrier || 'Delhivery Logistics'} ({order.shippingMethod || 'Delhivery Express'})
+              </div>
+              {order.expectedDeliveryDate && (
+                <div style={{ color: '#059669', fontSize: '0.75rem', fontWeight: '500' }}>
+                  🚚 Expected EDD: {order.expectedDeliveryDate}
+                </div>
+              )}
+              <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>
+                AWB: <strong>{order.waybill || `DLV${String(order.id || order._id).slice(-8).toUpperCase()}IN`}</strong>
+              </div>
             </div>
 
             <span style={{ fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)', display: 'block', marginBottom: '0.4rem' }}>Delivery Address</span>

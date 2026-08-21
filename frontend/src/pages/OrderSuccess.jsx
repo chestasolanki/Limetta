@@ -55,7 +55,11 @@ const OrderSuccess = () => {
         <div className="success-row">
           <span>Delivery Destination</span>
           <span style={{ maxWidth: '60%', textAlign: 'right', fontSize: '0.85rem' }}>
-            {latestOrder.shippingAddress}
+            {typeof latestOrder.shippingAddress === 'string'
+              ? latestOrder.shippingAddress
+              : (latestOrder.shippingAddress && typeof latestOrder.shippingAddress === 'object')
+                ? [latestOrder.shippingAddress.street, latestOrder.shippingAddress.city, latestOrder.shippingAddress.state, latestOrder.shippingAddress.postalCode, latestOrder.shippingAddress.country].filter(Boolean).join(', ')
+                : 'Primary Delivery Destination'}
           </span>
         </div>
         <div className="success-row" style={{ borderTop: '1px dashed var(--border-color)', paddingTop: '0.8rem', marginTop: '0.8rem' }}>

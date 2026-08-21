@@ -51,7 +51,12 @@ const orderSchema = new mongoose.Schema(
     totalAmount: { type: Number, required: true },
     totalPrice: { type: Number }, // Compatible field alias
     razorpayOrderId: { type: String },
-    razorpayPaymentId: { type: String }
+    razorpayPaymentId: { type: String },
+    shippingCarrier: { type: String, default: 'Delhivery Logistics' },
+    shippingMethod: { type: String, default: 'Delhivery Express' },
+    expectedDeliveryDate: { type: String },
+    waybill: { type: String },
+    trackingUrl: { type: String }
   },
   { timestamps: true }
 );

@@ -1,10 +1,10 @@
 import React, { useContext, useState, useEffect } from 'react';
 import { AppContext } from '../context/AppContext';
-import { LogOut, User, MapPin, Package, Heart, Edit2, Check, Shield, Truck } from 'lucide-react';
+import { LogOut, User, MapPin, Package, Heart, Edit2, Check, Shield, Truck, ExternalLink } from 'lucide-react';
 import { motion } from 'framer-motion';
 
 const Profile = () => {
-  const { user, setUser, orders, fetchOrders, logout, setRoute, payPendingOrder, cancelUserOrder } = useContext(AppContext);
+  const { user, setUser, orders, fetchOrders, logout, setRoute, processRazorpayPayment, cancelUserOrder } = useContext(AppContext);
 
   // Statuses where order cancellation is allowed prior to shipment
   const cancellableStatuses = ['Pending', 'Confirmed', 'Processing', 'Packed'];
@@ -16,6 +16,7 @@ const Profile = () => {
   const [phone, setPhone] = useState('');
   const [address, setAddress] = useState('');
   const [savedSuccess, setSavedSuccess] = useState(false);
+  const [paymentError, setPaymentError] = useState('');
 
   // Sync edits with user context and fetch fresh orders from MongoDB on mount
   useEffect(() => {
@@ -27,6 +28,27 @@ const Profile = () => {
       fetchOrders();
     }
   }, [user]);
+
+  const handleRetryPayment = async (order) => {
+    setPaymentError('');
+    const rawMethod = String(order.paymentMethod || '').toLowerCase();
+    const paymentMethod = rawMethod.includes('card') ? 'card' : 'upi';
+
+    try {
+      const paymentResult = await processRazorpayPayment(
+        order.id || order._id,
+        order.total,
+        paymentMethod,
+        { fullName: user?.name || '', address: user?.address || '' }
+      );
+
+      if (paymentResult === false) {
+        setPaymentError('Payment was not completed. Please try again.');
+      }
+    } catch (err) {
+      setPaymentError(err.message || 'Unable to start Razorpay payment.');
+    }
+  };
 
   // Redirect if not logged in
   if (!user) {
@@ -229,6 +251,9 @@ const Profile = () => {
         {/* Order History */}
         <section>
           <h3 className="profile-section-title">Order History</h3>
+          {paymentError && (
+            <p style={{ color: '#B83B3B', fontSize: '0.85rem', marginBottom: '1rem' }}>{paymentError}</p>
+          )}
           {orders.length === 0 ? (
             <div style={{ padding: '3rem', textAlign: 'center', border: '1px dashed var(--border-color)', color: 'var(--text-muted)' }}>
               You have not placed any orders yet.
@@ -254,11 +279,11 @@ const Profile = () => {
                       </span>
 
                       {/* Pay Now Button for Pending Payment */}
-                      {order.paymentStatus === 'Pending' && order.status !== 'Cancelled' && (
+                      {order.paymentStatus === 'Pending' && order.status !== 'Cancelled' && String(order.paymentMethod || '').toLowerCase() !== 'cod' && (
                         <button 
                           className="btn-primary" 
                           style={{ padding: '0.35rem 0.8rem', fontSize: '0.7rem' }}
-                          onClick={() => payPendingOrder(order.id || order._id, order.paymentMethod || 'razorpay', order.total)}
+                          onClick={() => handleRetryPayment(order)}
                         >
                           Pay Now
                         </button>
@@ -344,15 +369,54 @@ const Profile = () => {
                       }
 
                       return (
-                        <div style={{ margin: '1.2rem 0', padding: '1.2rem', backgroundColor: 'var(--bg-color)', border: '1px solid var(--border-color)', borderRadius: '3px' }}>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                              <Truck size={16} style={{ color: 'var(--accent-gold-dark)' }} />
-                              <span style={{ fontSize: '0.8rem', fontWeight: '600', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Shipment Timeline: {order.status}</span>
+                        <div style={{ margin: '1.2rem 0', padding: '1.2rem', backgroundColor: 'var(--bg-color)', border: '1px solid var(--border-color)', borderRadius: '4px' }}>
+                          {/* Delhivery Logistics Header & Expected Delivery Date */}
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.8rem', marginBottom: '1rem', paddingBottom: '0.8rem', borderBottom: '1px dashed var(--border-color)' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+                              <Truck size={18} style={{ color: 'var(--accent-gold-dark)' }} />
+                              <div>
+                                <strong style={{ fontSize: '0.85rem', color: 'var(--text-heading)', display: 'block' }}>
+                                  {order.shippingCarrier || 'Delhivery Logistics'} ({order.shippingMethod || 'Delhivery Express'})
+                                </strong>
+                                {order.expectedDeliveryDate && (
+                                  <span style={{ fontSize: '0.75rem', color: '#059669', fontWeight: '600' }}>
+                                    🚚 Expected Delivery: {order.expectedDeliveryDate}
+                                  </span>
+                                )}
+                              </div>
                             </div>
-                            <span style={{ fontSize: '0.75rem', color: 'var(--accent-gold-dark)', fontWeight: '500' }}>
-                              Waybill AWB: AWB-LMT-{String(order.id).slice(-8)}
-                            </span>
+
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.8rem' }}>
+                              <div style={{ textAlign: 'right' }}>
+                                <span style={{ fontSize: '0.65rem', textTransform: 'uppercase', color: 'var(--text-muted)', display: 'block' }}>
+                                  Delhivery AWB
+                                </span>
+                                <strong style={{ fontSize: '0.8rem', color: 'var(--text-heading)', letterSpacing: '0.05em' }}>
+                                  {order.waybill || `DLV${String(order.id || order._id).slice(-8).toUpperCase()}IN`}
+                                </strong>
+                              </div>
+
+                              <a
+                                href={order.trackingUrl || `https://www.delhivery.com/track/package/${order.waybill || `DLV${String(order.id || order._id).slice(-8).toUpperCase()}IN`}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                style={{
+                                  padding: '0.35rem 0.7rem',
+                                  fontSize: '0.7rem',
+                                  backgroundColor: '#1E1B4B',
+                                  color: '#FFFFFF',
+                                  borderRadius: '3px',
+                                  textDecoration: 'none',
+                                  fontWeight: '600',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '0.3rem'
+                                }}
+                              >
+                                <span>Track Package</span>
+                                <ExternalLink size={12} />
+                              </a>
+                            </div>
                           </div>
 
                           {/* 5-Step Stepper bar */}
@@ -397,7 +461,11 @@ const Profile = () => {
                     })()}
                     
                     <div style={{ marginTop: '1.2rem', paddingTop: '1.2rem', borderTop: '1px solid var(--border-color)', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                      <strong>Delivery Destination:</strong> {order.shippingAddress}
+                      <strong>Delivery Destination:</strong> {typeof order.shippingAddress === 'string'
+                        ? order.shippingAddress
+                        : (order.shippingAddress && typeof order.shippingAddress === 'object')
+                          ? [order.shippingAddress.street, order.shippingAddress.city, order.shippingAddress.state, order.shippingAddress.postalCode, order.shippingAddress.country].filter(Boolean).join(', ')
+                          : 'Primary Delivery Destination'}
                     </div>
                   </div>
                 </div>
