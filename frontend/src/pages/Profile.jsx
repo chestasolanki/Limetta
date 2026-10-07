@@ -344,26 +344,30 @@ const Profile = () => {
                       );
                     })}
                     
-                    {/* Visual Delivery Tracking Stepper */}
+                    {/* Visual Delhivery Delivery Tracking Stepper */}
                     {(() => {
                       const statusMap = {
                         'Pending': 1,
                         'Confirmed': 1,
+                        'Order Confirmed': 1,
+                        'Shipment Created': 2,
                         'Processing': 2,
-                        'Packed': 3,
+                        'Packed': 2,
+                        'Picked Up': 3,
                         'Shipped': 4,
-                        'Out for Delivery': 4,
                         'In Transit': 4,
-                        'Delivered': 5,
+                        'Out for Delivery': 5,
+                        'Delivered': 6,
                         'Cancelled': -1,
                         'Returned': -2
                       };
-                      const stepIdx = statusMap[order.status] || 1;
+                      const stepIdx = statusMap[order.delhiveryStatus] || statusMap[order.status] || 1;
+                      const awbNum = order.waybill || order.awb || `DLV${String(order.id || order._id).slice(-8).toUpperCase()}IN`;
 
                       if (stepIdx < 0) {
                         return (
                           <div style={{ margin: '1.2rem 0', padding: '1rem 1.2rem', backgroundColor: '#FFF5F5', border: '1px solid #FEB2B2', borderRadius: '3px', color: '#C53030', fontSize: '0.85rem' }}>
-                            <strong>Order Status Alert:</strong> This order has been {order.status.toLowerCase()}. Please contact Limetta Support if you have questions.
+                            <strong>Delhivery Alert:</strong> This order has been {order.status.toLowerCase()}. Please contact Limetta Support if you have questions.
                           </div>
                         );
                       }
@@ -376,28 +380,26 @@ const Profile = () => {
                               <Truck size={18} style={{ color: 'var(--accent-gold-dark)' }} />
                               <div>
                                 <strong style={{ fontSize: '0.85rem', color: 'var(--text-heading)', display: 'block' }}>
-                                  {order.shippingCarrier || 'Delhivery Logistics'} ({order.shippingMethod || 'Delhivery Express'})
+                                  Shipment: {order.shippingCarrier || 'Delhivery Express'}
                                 </strong>
-                                {order.expectedDeliveryDate && (
-                                  <span style={{ fontSize: '0.75rem', color: '#059669', fontWeight: '600' }}>
-                                    🚚 Expected Delivery: {order.expectedDeliveryDate}
-                                  </span>
-                                )}
+                                <span style={{ fontSize: '0.75rem', color: '#059669', fontWeight: '600' }}>
+                                  🚚 Expected Delivery: {order.expectedDeliveryDate || '2-4 Business Days'}
+                                </span>
                               </div>
                             </div>
 
                             <div style={{ display: 'flex', alignItems: 'center', gap: '0.8rem' }}>
                               <div style={{ textAlign: 'right' }}>
                                 <span style={{ fontSize: '0.65rem', textTransform: 'uppercase', color: 'var(--text-muted)', display: 'block' }}>
-                                  Delhivery AWB
+                                  AWB
                                 </span>
-                                <strong style={{ fontSize: '0.8rem', color: 'var(--text-heading)', letterSpacing: '0.05em' }}>
-                                  {order.waybill || `DLV${String(order.id || order._id).slice(-8).toUpperCase()}IN`}
+                                <strong style={{ fontSize: '0.85rem', color: 'var(--text-heading)', letterSpacing: '0.05em' }}>
+                                  {awbNum}
                                 </strong>
                               </div>
 
                               <a
-                                href={order.trackingUrl || `https://www.delhivery.com/track/package/${order.waybill || `DLV${String(order.id || order._id).slice(-8).toUpperCase()}IN`}`}
+                                href={`/api/shipping/label/${awbNum}`}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 style={{
@@ -413,47 +415,60 @@ const Profile = () => {
                                   gap: '0.3rem'
                                 }}
                               >
-                                <span>Track Package</span>
+                                <span>Track Shipment</span>
                                 <ExternalLink size={12} />
                               </a>
                             </div>
                           </div>
 
-                          {/* 5-Step Stepper bar */}
-                          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '0.4rem', position: 'relative', textAlign: 'center' }}>
-                            {/* Step 1: Pending / Confirmed */}
+                          {/* 6-Step Stepper bar matching Delhivery lifecycle */}
+                          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: '0.3rem', position: 'relative', textAlign: 'center' }}>
+                            {/* Step 1: Order Confirmed */}
                             <div style={{ opacity: stepIdx >= 1 ? 1 : 0.35 }}>
-                              <div style={{ height: '4px', backgroundColor: stepIdx >= 1 ? 'var(--accent-gold)' : 'var(--border-color)', marginBottom: '0.5rem', borderRadius: '2px' }} />
-                              <span style={{ fontSize: '0.7rem', fontWeight: '600', display: 'block', color: 'var(--text-heading)' }}>Pending</span>
-                              <span style={{ fontSize: '0.65rem', color: 'var(--text-muted)' }}>Confirmed</span>
+                              <div style={{ height: '4px', backgroundColor: stepIdx >= 1 ? 'var(--accent-gold)' : 'var(--border-color)', marginBottom: '0.4rem', borderRadius: '2px' }} />
+                              <span style={{ fontSize: '0.65rem', fontWeight: '600', display: 'block', color: 'var(--text-heading)' }}>
+                                {stepIdx >= 1 ? '✓' : '○'} Order Confirmed
+                              </span>
                             </div>
 
-                            {/* Step 2: Processing */}
+                            {/* Step 2: Shipment Created */}
                             <div style={{ opacity: stepIdx >= 2 ? 1 : 0.35 }}>
-                              <div style={{ height: '4px', backgroundColor: stepIdx >= 2 ? 'var(--accent-gold)' : 'var(--border-color)', marginBottom: '0.5rem', borderRadius: '2px' }} />
-                              <span style={{ fontSize: '0.7rem', fontWeight: '600', display: 'block', color: 'var(--text-heading)' }}>Processing</span>
-                              <span style={{ fontSize: '0.65rem', color: 'var(--text-muted)' }}>Woodwork</span>
+                              <div style={{ height: '4px', backgroundColor: stepIdx >= 2 ? 'var(--accent-gold)' : 'var(--border-color)', marginBottom: '0.4rem', borderRadius: '2px' }} />
+                              <span style={{ fontSize: '0.65rem', fontWeight: '600', display: 'block', color: 'var(--text-heading)' }}>
+                                {stepIdx >= 2 ? '✓' : '○'} Shipment Created
+                              </span>
                             </div>
 
-                            {/* Step 3: Packed */}
+                            {/* Step 3: Picked Up */}
                             <div style={{ opacity: stepIdx >= 3 ? 1 : 0.35 }}>
-                              <div style={{ height: '4px', backgroundColor: stepIdx >= 3 ? 'var(--accent-gold)' : 'var(--border-color)', marginBottom: '0.5rem', borderRadius: '2px' }} />
-                              <span style={{ fontSize: '0.7rem', fontWeight: '600', display: 'block', color: 'var(--text-heading)' }}>Packed</span>
-                              <span style={{ fontSize: '0.65rem', color: 'var(--text-muted)' }}>Wooden Crate</span>
+                              <div style={{ height: '4px', backgroundColor: stepIdx >= 3 ? 'var(--accent-gold)' : 'var(--border-color)', marginBottom: '0.4rem', borderRadius: '2px' }} />
+                              <span style={{ fontSize: '0.65rem', fontWeight: '600', display: 'block', color: 'var(--text-heading)' }}>
+                                {stepIdx >= 3 ? '✓' : '○'} Picked Up
+                              </span>
                             </div>
 
-                            {/* Step 4: Shipped / Out for Delivery */}
+                            {/* Step 4: In Transit */}
                             <div style={{ opacity: stepIdx >= 4 ? 1 : 0.35 }}>
-                              <div style={{ height: '4px', backgroundColor: stepIdx >= 4 ? 'var(--accent-gold)' : 'var(--border-color)', marginBottom: '0.5rem', borderRadius: '2px' }} />
-                              <span style={{ fontSize: '0.7rem', fontWeight: '600', display: 'block', color: 'var(--text-heading)' }}>Shipped</span>
-                              <span style={{ fontSize: '0.65rem', color: 'var(--text-muted)' }}>Out for Delivery</span>
+                              <div style={{ height: '4px', backgroundColor: stepIdx >= 4 ? 'var(--accent-gold)' : 'var(--border-color)', marginBottom: '0.4rem', borderRadius: '2px' }} />
+                              <span style={{ fontSize: '0.65rem', fontWeight: '600', display: 'block', color: 'var(--text-heading)' }}>
+                                {stepIdx >= 4 ? '→' : '○'} In Transit
+                              </span>
                             </div>
 
-                            {/* Step 5: Delivered */}
+                            {/* Step 5: Out for Delivery */}
                             <div style={{ opacity: stepIdx >= 5 ? 1 : 0.35 }}>
-                              <div style={{ height: '4px', backgroundColor: stepIdx >= 5 ? 'var(--accent-gold)' : 'var(--border-color)', marginBottom: '0.5rem', borderRadius: '2px' }} />
-                              <span style={{ fontSize: '0.7rem', fontWeight: '600', display: 'block', color: 'var(--text-heading)' }}>Delivered</span>
-                              <span style={{ fontSize: '0.65rem', color: 'var(--text-muted)' }}>Destination</span>
+                              <div style={{ height: '4px', backgroundColor: stepIdx >= 5 ? 'var(--accent-gold)' : 'var(--border-color)', marginBottom: '0.4rem', borderRadius: '2px' }} />
+                              <span style={{ fontSize: '0.65rem', fontWeight: '600', display: 'block', color: 'var(--text-heading)' }}>
+                                {stepIdx >= 5 ? '✓' : '○'} Out for Delivery
+                              </span>
+                            </div>
+
+                            {/* Step 6: Delivered */}
+                            <div style={{ opacity: stepIdx >= 6 ? 1 : 0.35 }}>
+                              <div style={{ height: '4px', backgroundColor: stepIdx >= 6 ? 'var(--accent-gold)' : 'var(--border-color)', marginBottom: '0.4rem', borderRadius: '2px' }} />
+                              <span style={{ fontSize: '0.65rem', fontWeight: '600', display: 'block', color: 'var(--text-heading)' }}>
+                                {stepIdx >= 6 ? '✓' : '○'} Delivered
+                              </span>
                             </div>
                           </div>
                         </div>

@@ -4,7 +4,18 @@ import { motion } from 'framer-motion';
 import { CreditCard, Truck, ShieldCheck, ShoppingBag, Smartphone, Banknote } from 'lucide-react';
 
 const Checkout = () => {
-  const { cart, user, createPendingOrder, payPendingOrder, processRazorpayPayment, setRoute, deliveryCharge } = useContext(AppContext);
+  const { 
+    cart, 
+    user, 
+    createPendingOrder, 
+    payPendingOrder, 
+    processRazorpayPayment, 
+    setRoute, 
+    deliveryCharge,
+    checkPincodeServiceability,
+    calculateShippingRate,
+    createDelhiveryShipment
+  } = useContext(AppContext);
 
   // Address state (Defaults to user address details)
   const [isEditingAddress, setIsEditingAddress] = useState(false);
@@ -20,6 +31,51 @@ const Checkout = () => {
 
   // Delhivery Logistics Shipping Method: 'Delhivery Express' | 'Delhivery Surface'
   const [shippingMethod, setShippingMethod] = useState('Delhivery Express');
+
+  // Delhivery Serviceability & Rate state
+  const [serviceabilityInfo, setServiceabilityInfo] = useState({
+    checked: true,
+    deliverable: true,
+    expectedDays: '2–4 days',
+    city: 'Hapur',
+    remarks: '✓ Delhivery Express Direct Delivery'
+  });
+  const [isCalculatingShipping, setIsCalculatingShipping] = useState(false);
+
+  // Auto-trigger Delhivery Pincode check & Rate Calculation
+  React.useEffect(() => {
+    if (postalCode && postalCode.trim().length === 6) {
+      let isMounted = true;
+      setIsCalculatingShipping(true);
+      
+      Promise.all([
+        checkPincodeServiceability(postalCode.trim()),
+        calculateShippingRate(
+          postalCode.trim(), 
+          1.5, 
+          paymentMethod === 'cod' ? 'COD' : 'Prepaid', 
+          shippingMethod
+        )
+      ]).then(([servRes, rateRes]) => {
+        if (isMounted) {
+          if (servRes) {
+            setServiceabilityInfo({
+              checked: true,
+              deliverable: servRes.deliverable !== false,
+              expectedDays: servRes.expectedDays || (shippingMethod === 'Delhivery Surface' ? '4–5 days' : '2–4 days'),
+              city: servRes.city || city,
+              remarks: servRes.remarks || (servRes.deliverable ? '✓ Delhivery Express Direct Delivery' : 'Pincode not deliverable')
+            });
+          }
+          setIsCalculatingShipping(false);
+        }
+      }).catch(() => {
+        if (isMounted) setIsCalculatingShipping(false);
+      });
+
+      return () => { isMounted = false; };
+    }
+  }, [postalCode, paymentMethod, shippingMethod]);
 
   // Calculate Delhivery Expected Delivery Date (EDD)
   const getExpectedDeliveryDate = (method) => {
@@ -37,16 +93,21 @@ const Checkout = () => {
 
   // Cart calculations
   const subtotal = cart.reduce((acc, item) => acc + (item.product?.price || 0) * (item.quantity || 1), 0);
-  const shippingFee = Number(deliveryCharge || 0);
+  const shippingFee = Number(deliveryCharge || 80);
   const total = subtotal + shippingFee;
 
-  // Unified Checkout submit handler
+  // Unified Checkout submit handler with Delhivery AWB Shipment Creation
   const handlePlaceOrderSubmit = async (e) => {
     e?.preventDefault();
     setErrorMsg('');
 
     if (!fullName || !address) {
       setErrorMsg('Please verify your delivery address.');
+      return;
+    }
+
+    if (serviceabilityInfo.checked && !serviceabilityInfo.deliverable) {
+      setErrorMsg('Selected delivery pincode is not deliverable via Delhivery.');
       return;
     }
 
@@ -62,12 +123,20 @@ const Checkout = () => {
         country,
         shippingCarrier: 'Delhivery Logistics',
         shippingMethod,
-        expectedDeliveryDate: expectedEDDStr
+        expectedDeliveryDate: expectedEDDStr,
+        shippingFee
       });
 
       const orderId = createdOrder?._id || createdOrder?.id;
 
-      // 2. Process Payment based on selection
+      // 2. Create Delhivery Shipment and generate AWB in MongoDB
+      if (orderId) {
+        await createDelhiveryShipment(orderId).catch(err => {
+          console.error('Non-blocking shipment creation warning:', err.message);
+        });
+      }
+
+      // 3. Process Payment based on selection
       if (paymentMethod === 'cod') {
         await payPendingOrder(orderId, 'cod', total);
         setIsSubmitting(false);
@@ -80,7 +149,7 @@ const Checkout = () => {
         );
 
         if (paymentResult === false) {
-          setErrorMsg('Payment was not completed. Your order is saved as pending, so you can retry from your profile.');
+          setErrorMsg('Payment was not completed. Your order is saved as pending with Delhivery shipment reserved, so you can retry from your profile.');
         }
 
         setIsSubmitting(false);
@@ -207,8 +276,8 @@ const Checkout = () => {
 
           {/* Expected Delivery Date Highlight Badge */}
           <div style={{ 
-            backgroundColor: 'rgba(184, 151, 89, 0.08)', 
-            border: '1px solid var(--accent-gold)', 
+            backgroundColor: serviceabilityInfo.deliverable ? 'rgba(184, 151, 89, 0.08)' : '#FFF5F5', 
+            border: serviceabilityInfo.deliverable ? '1px solid var(--accent-gold)' : '1px solid #FEB2B2', 
             padding: '1rem 1.2rem', 
             borderRadius: '6px', 
             marginBottom: '1.2rem',
@@ -217,18 +286,18 @@ const Checkout = () => {
             justifyContent: 'space-between'
           }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.8rem' }}>
-              <ShieldCheck size={22} style={{ color: '#2e7d32' }} />
+              <ShieldCheck size={22} style={{ color: serviceabilityInfo.deliverable ? '#2e7d32' : '#C53030' }} />
               <div>
                 <span style={{ fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)', display: 'block', fontWeight: '600' }}>
-                  Expected Delivery Date (EDD)
+                  Expected Delivery ({serviceabilityInfo.expectedDays})
                 </span>
-                <strong style={{ fontSize: '1rem', color: 'var(--text-heading)' }}>
-                  {expectedEDDStr}
+                <strong style={{ fontSize: '1rem', color: serviceabilityInfo.deliverable ? 'var(--text-heading)' : '#C53030' }}>
+                  {serviceabilityInfo.deliverable ? expectedEDDStr : 'Pincode Not Deliverable'}
                 </strong>
               </div>
             </div>
-            <span style={{ fontSize: '0.75rem', color: 'var(--accent-gold-dark)', fontWeight: '600' }}>
-              Pincode: {postalCode || '245101'} (Serviced)
+            <span style={{ fontSize: '0.85rem', color: 'var(--accent-gold-dark)', fontWeight: '700' }}>
+              {isCalculatingShipping ? 'Calculating rate...' : `₹${shippingFee}`}
             </span>
           </div>
 
@@ -246,12 +315,15 @@ const Checkout = () => {
                 transition: 'all 0.2s ease'
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginBottom: '0.4rem' }}>
-                <input type="radio" checked={shippingMethod === 'Delhivery Express'} readOnly style={{ accentColor: 'var(--accent-gold)' }} />
-                <strong style={{ fontSize: '0.9rem', color: 'var(--text-heading)' }}>Delhivery Express</strong>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.4rem' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+                  <input type="radio" checked={shippingMethod === 'Delhivery Express'} readOnly style={{ accentColor: 'var(--accent-gold)' }} />
+                  <strong style={{ fontSize: '0.9rem', color: 'var(--text-heading)' }}>✓ Delhivery Express</strong>
+                </div>
+                <span style={{ fontSize: '0.85rem', fontWeight: '700', color: 'var(--text-heading)' }}>₹{paymentMethod === 'cod' ? 120 : 80}</span>
               </div>
               <p style={{ margin: '0 0 0 1.6rem', fontSize: '0.75rem', color: 'var(--text-body)', lineHeight: '1.4' }}>
-                Air Priority Transit • 2-3 Business Days
+                Air Priority • Expected delivery: 2–4 days
               </p>
             </div>
 
@@ -267,12 +339,15 @@ const Checkout = () => {
                 transition: 'all 0.2s ease'
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginBottom: '0.4rem' }}>
-                <input type="radio" checked={shippingMethod === 'Delhivery Surface'} readOnly style={{ accentColor: 'var(--accent-gold)' }} />
-                <strong style={{ fontSize: '0.9rem', color: 'var(--text-heading)' }}>Delhivery Surface</strong>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.4rem' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+                  <input type="radio" checked={shippingMethod === 'Delhivery Surface'} readOnly style={{ accentColor: 'var(--accent-gold)' }} />
+                  <strong style={{ fontSize: '0.9rem', color: 'var(--text-heading)' }}>Delhivery Surface</strong>
+                </div>
+                <span style={{ fontSize: '0.85rem', fontWeight: '700', color: 'var(--text-heading)' }}>₹{paymentMethod === 'cod' ? 100 : 60}</span>
               </div>
               <p style={{ margin: '0 0 0 1.6rem', fontSize: '0.75rem', color: 'var(--text-body)', lineHeight: '1.4' }}>
-                Ground Cargo Transit • 4-5 Business Days
+                Ground Cargo • Expected delivery: 4–5 days
               </p>
             </div>
           </div>

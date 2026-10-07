@@ -237,6 +237,78 @@ export const AppProvider = ({ children }) => {
     }
   };
 
+  // Delhivery Logistics API Helpers
+  const checkPincodeServiceability = async (pincode) => {
+    try {
+      const data = await apiFetch('/shipping/check-serviceability', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pincode })
+      });
+      return data;
+    } catch (err) {
+      console.error('Error checking pincode serviceability:', err.message);
+      return { deliverable: false, message: err.message };
+    }
+  };
+
+  const calculateShippingRate = async (pincode, weight = 1.5, paymentMode = 'Prepaid', shippingMethod = 'Delhivery Express') => {
+    try {
+      const data = await apiFetch('/shipping/calculate-rate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pincode, weight, paymentMode, shippingMethod })
+      });
+      if (data && data.rate !== undefined) {
+        setDeliveryCharge(Number(data.rate));
+      }
+      return data;
+    } catch (err) {
+      console.error('Error calculating shipping rate:', err.message);
+      return { success: false, rate: 80 };
+    }
+  };
+
+  const createDelhiveryShipment = async (orderId) => {
+    try {
+      const data = await apiFetch('/shipping/create-shipment', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ orderId })
+      });
+      await fetchOrders();
+      return data;
+    } catch (err) {
+      console.error('Error creating Delhivery shipment:', err.message);
+      throw err;
+    }
+  };
+
+  const trackShipment = async (awb) => {
+    try {
+      const data = await apiFetch(`/shipping/track/${awb}`);
+      return data;
+    } catch (err) {
+      console.error('Error tracking Delhivery shipment:', err.message);
+      throw err;
+    }
+  };
+
+  const schedulePickup = async (orderId, pickupDate, pickupTime) => {
+    try {
+      const data = await apiFetch('/shipping/pickup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ orderId, pickupDate, pickupTime })
+      });
+      await fetchOrders();
+      return data;
+    } catch (err) {
+      console.error('Error scheduling pickup:', err.message);
+      throw err;
+    }
+  };
+
   const updateDeliveryCharge = async (newCharge) => {
     try {
       const data = await apiFetch('/settings', {
@@ -828,19 +900,6 @@ export const AppProvider = ({ children }) => {
           description: `Order Payment #${orderId}`,
           order_id: paymentOrder.id,
           prefill: prefillData,
-          config: {
-            display: {
-              blocks: {
-                upi: {
-                  name: 'UPI / QR Code',
-                  instruments: [
-                    { method: 'upi' }
-                  ]
-                }
-              },
-              sequence: ['block.upi']
-            }
-          },
           handler: async (response) => {
             try {
               if (!response.razorpay_order_id || !response.razorpay_payment_id || !response.razorpay_signature) {
@@ -961,6 +1020,11 @@ export const AppProvider = ({ children }) => {
         deleteProduct,
         deliveryCharge,
         updateDeliveryCharge,
+        checkPincodeServiceability,
+        calculateShippingRate,
+        createDelhiveryShipment,
+        trackShipment,
+        schedulePickup,
         cart,
         addToCart,
         removeFromCart,

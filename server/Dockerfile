@@ -7,7 +7,7 @@ RUN npm ci --omit=dev
 
 COPY . .
 
-ENV PORT=5051
-EXPOSE 5051
+ENV PORT=3000
+EXPOSE 3000
 
 CMD ["node", "server.js"]

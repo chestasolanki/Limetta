@@ -12,6 +12,7 @@ import paymentRoutes from './routes/paymentRoutes.js';
 import uploadRoutes from './routes/uploadRoutes.js';
 import settingRoutes from './routes/settingRoutes.js';
 import inquiryRoutes from './routes/inquiryRoutes.js';
+import shippingRoutes from './routes/shippingRoutes.js';
 
 const app = express();
 
@@ -38,6 +39,12 @@ app.use(
 // Serve static uploads (for future asset modifications)
 app.use('/uploads', express.static('uploads'));
 
+app.get("/health", (req, res) => {
+  res.status(200).json({
+    status: "ok"
+  });
+});
+
 // API Routes
 app.use('/api/auth', authRoutes);
 app.use('/api/products', productRoutes);
@@ -49,6 +56,7 @@ app.use('/api/payment', paymentRoutes);
 app.use('/api/upload', uploadRoutes);
 app.use('/api/settings', settingRoutes);
 app.use('/api/inquiries', inquiryRoutes);
+app.use('/api/shipping', shippingRoutes);
 
 // Root test route
 app.get('/', (req, res) => {

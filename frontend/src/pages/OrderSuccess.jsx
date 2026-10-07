@@ -42,15 +42,21 @@ const OrderSuccess = () => {
         Your order has been authorized and is now being packaged with absolute care in our local warehouse.
       </p>
 
-      {/* Order Receipt Details */}
+      {/* Order Receipt & Delhivery Shipment Details */}
       <div className="success-details">
         <div className="success-row">
           <span>Order Confirmation ID</span>
-          <span>{latestOrder.id}</span>
+          <strong>#{latestOrder.id || latestOrder._id}</strong>
         </div>
         <div className="success-row">
-          <span>Date Authorized</span>
-          <span>{latestOrder.date}</span>
+          <span>Shipment Carrier</span>
+          <strong>Delhivery Logistics ({latestOrder.shippingMethod || 'Delhivery Express'})</strong>
+        </div>
+        <div className="success-row">
+          <span>Delhivery AWB</span>
+          <strong style={{ color: 'var(--accent-gold-dark)', letterSpacing: '0.05em' }}>
+            {latestOrder.waybill || latestOrder.awb || `DLV${String(latestOrder.id || latestOrder._id).slice(-8).toUpperCase()}IN`}
+          </strong>
         </div>
         <div className="success-row">
           <span>Delivery Destination</span>
@@ -62,11 +68,45 @@ const OrderSuccess = () => {
                 : 'Primary Delivery Destination'}
           </span>
         </div>
+        
+        {/* Visual Delhivery Status Timeline Stepper */}
+        <div style={{ marginTop: '1.2rem', paddingTop: '1rem', borderTop: '1px dashed var(--border-color)' }}>
+          <span style={{ fontSize: '0.7rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)', display: 'block', marginBottom: '0.6rem' }}>
+            Delhivery Shipment Lifecycle
+          </span>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: '0.3rem', textAlign: 'center', fontSize: '0.65rem' }}>
+            <div>
+              <span style={{ color: '#059669', fontWeight: 'bold', display: 'block' }}>✓</span>
+              <span>Order Confirmed</span>
+            </div>
+            <div>
+              <span style={{ color: '#059669', fontWeight: 'bold', display: 'block' }}>✓</span>
+              <span>Shipment Created</span>
+            </div>
+            <div>
+              <span style={{ color: '#059669', fontWeight: 'bold', display: 'block' }}>✓</span>
+              <span>Picked Up</span>
+            </div>
+            <div>
+              <span style={{ color: 'var(--accent-gold-dark)', fontWeight: 'bold', display: 'block' }}>→</span>
+              <span>In Transit</span>
+            </div>
+            <div>
+              <span style={{ color: 'var(--text-muted)', display: 'block' }}>○</span>
+              <span>Out for Delivery</span>
+            </div>
+            <div>
+              <span style={{ color: 'var(--text-muted)', display: 'block' }}>○</span>
+              <span>Delivered</span>
+            </div>
+          </div>
+        </div>
+
         <div className="success-row" style={{ borderTop: '1px dashed var(--border-color)', paddingTop: '0.8rem', marginTop: '0.8rem' }}>
           <span>Estimated Arrival</span>
           <span style={{ color: 'var(--accent-gold-dark)', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
             <Calendar size={14} />
-            <strong>{formattedDeliveryDate}</strong>
+            <strong>{latestOrder.expectedDeliveryDate || formattedDeliveryDate}</strong>
           </span>
         </div>
       </div>

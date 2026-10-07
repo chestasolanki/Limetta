@@ -56,6 +56,32 @@ const orderSchema = new mongoose.Schema(
     shippingMethod: { type: String, default: 'Delhivery Express' },
     expectedDeliveryDate: { type: String },
     waybill: { type: String },
+    awb: { type: String },
+    delhiveryStatus: { 
+      type: String, 
+      default: 'Order Confirmed',
+      enum: [
+        'Order Confirmed',
+        'Shipment Created',
+        'Picked Up',
+        'In Transit',
+        'Out for Delivery',
+        'Delivered',
+        'Failed Delivery'
+      ]
+    },
+    shippingFee: { type: Number, default: 0 },
+    delhiveryShipmentId: { type: String },
+    delhiveryPickupId: { type: String },
+    labelUrl: { type: String },
+    trackingHistory: [
+      {
+        status: { type: String },
+        location: { type: String },
+        timestamp: { type: Date, default: Date.now },
+        remarks: { type: String }
+      }
+    ],
     trackingUrl: { type: String }
   },
   { timestamps: true }

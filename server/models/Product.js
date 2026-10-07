@@ -14,6 +14,7 @@ const productSchema = new mongoose.Schema(
     category: { type: String, required: true }, // e.g. 'Lighting', 'Seating', 'Decor'
     images: [{ type: String, required: true }],
     stock: { type: Number, required: true, default: 10 },
+    weight: { type: Number, default: 1.5 }, // Weight in kg
     rating: { type: Number, required: true, default: 4.5 },
     finishes: [{ type: String }]
   },

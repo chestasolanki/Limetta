@@ -8,7 +8,7 @@ dotenv.config({ override: true });
 // Connect to Database
 connectDB();
 
-const PORT = (process.env.PORT && process.env.PORT !== '3000') ? process.env.PORT : 5051;
+const PORT = (process.env.PORT && process.env.PORT !== '3000') ? process.env.PORT : 3000;
 const HOST = process.env.HOST || '0.0.0.0';
 
 app.listen(PORT, HOST, () => {

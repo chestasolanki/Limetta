@@ -616,40 +616,19 @@ const Admin = () => {
           {activeTab === 'catalog' && (
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
               
-              {/* Global Delivery Charge Control Card */}
-              <div style={{ backgroundColor: 'var(--bg-pure)', border: '1px solid var(--border-color)', padding: '1.5rem', borderRadius: '4px', marginBottom: '2rem' }}>
-                <h4 style={{ fontSize: '0.9rem', fontWeight: '600', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '0.5rem', color: 'var(--text-heading)' }}>
-                  Storewide Delivery Fee Control
-                </h4>
-                <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: '1rem' }}>
-                  Set the global shipping fee added to orders at checkout. Default is <strong>₹0 (Free Delivery)</strong>.
-                </p>
-                <div style={{ display: 'flex', gap: '0.8rem', maxWidth: '380px', alignItems: 'center' }}>
-                  <div className="form-group" style={{ marginBottom: 0, flex: 1 }}>
-                    <input 
-                      type="number" 
-                      className="form-control" 
-                      placeholder="Delivery Charge (₹)" 
-                      value={deliveryChargeInput}
-                      onChange={(e) => setDeliveryChargeInput(e.target.value)}
-                      min="0"
-                      style={{ marginBottom: 0 }}
-                    />
-                  </div>
-                  <button 
-                    type="button" 
-                    className="btn-primary" 
-                    style={{ padding: '0.6rem 1.2rem', fontSize: '0.75rem', whiteSpace: 'nowrap' }}
-                    onClick={handleSaveDeliveryCharge}
-                  >
-                    Update Delivery Fee
-                  </button>
-                </div>
-                {deliveryChargeSaved && (
-                  <p style={{ color: '#2e7d32', fontSize: '0.8rem', marginTop: '0.5rem', fontWeight: '500' }}>
-                    ✓ Delivery fee updated to ₹{deliveryCharge}. Applied live to all customer checkouts.
+              {/* Delhivery Logistics Automated Delivery Charges Banner */}
+              <div style={{ backgroundColor: 'rgba(184, 151, 89, 0.08)', border: '1px solid var(--accent-gold)', padding: '1.2rem 1.5rem', borderRadius: '4px', marginBottom: '2rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <div>
+                  <h4 style={{ fontSize: '0.9rem', fontWeight: '600', textTransform: 'uppercase', letterSpacing: '0.05em', margin: 0, color: 'var(--text-heading)' }}>
+                    ✓ Automated Delhivery Logistics Active
+                  </h4>
+                  <p style={{ fontSize: '0.8rem', color: 'var(--text-body)', margin: '0.3rem 0 0 0' }}>
+                    Delivery charges are dynamically computed per customer checkout via Delhivery Pincode Serviceability & Rate APIs. Manual delivery fee override is disabled.
                   </p>
-                )}
+                </div>
+                <span style={{ fontSize: '0.65rem', padding: '0.3rem 0.6rem', backgroundColor: '#1E1B4B', color: '#FFF', fontWeight: 'bold', borderRadius: '3px' }}>
+                  DELHIVERY MANAGED
+                </span>
               </div>
 
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2rem' }}>
@@ -1434,10 +1413,15 @@ const Admin = () => {
 
 // Sub-component for managing individual Order status updates in Admin
 const OrderAdminCard = ({ order, updateOrderStatus }) => {
-  const orderId = order.id || order._id;
+  const { createDelhiveryShipment, schedulePickup } = useContext(AppContext);
   const [selectedStatus, setSelectedStatus] = useState(order.status || 'Pending');
   const [isSaving, setIsSaving] = useState(false);
   const [savedSuccess, setSavedSuccess] = useState(false);
+  const [isActionLoading, setIsActionLoading] = useState(false);
+  const [actionMsg, setActionMsg] = useState('');
+
+  const orderId = order.id || order._id;
+  const awb = order.waybill || order.awb || `DLV${String(orderId).slice(-8).toUpperCase()}IN`;
 
   useEffect(() => {
     if (order.status) {
@@ -1457,6 +1441,38 @@ const OrderAdminCard = ({ order, updateOrderStatus }) => {
     } finally {
       setIsSaving(false);
     }
+  };
+
+  const handleCreateShipment = async () => {
+    setIsActionLoading(true);
+    setActionMsg('');
+    try {
+      const res = await createDelhiveryShipment(orderId);
+      setActionMsg(`✓ Delhivery Shipment created! AWB: ${res.awb}`);
+      setTimeout(() => setActionMsg(''), 4000);
+    } catch (err) {
+      setActionMsg(`Error: ${err.message}`);
+    } finally {
+      setIsActionLoading(false);
+    }
+  };
+
+  const handleSchedulePickup = async () => {
+    setIsActionLoading(true);
+    setActionMsg('');
+    try {
+      const res = await schedulePickup(orderId);
+      setActionMsg(`✓ Pickup scheduled! Pickup ID: ${res.pickupId}`);
+      setTimeout(() => setActionMsg(''), 4000);
+    } catch (err) {
+      setActionMsg(`Error: ${err.message}`);
+    } finally {
+      setIsActionLoading(false);
+    }
+  };
+
+  const handleViewLabel = () => {
+    window.open(`/api/shipping/label/${awb}`, '_blank');
   };
 
   return (
@@ -1566,7 +1582,7 @@ const OrderAdminCard = ({ order, updateOrderStatus }) => {
               </span>
             </div>
 
-            <span style={{ fontSize: '0.7rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)', display: 'block', marginBottom: '0.4rem' }}>Logistics & Delivery</span>
+            <span style={{ fontSize: '0.7rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)', display: 'block', marginBottom: '0.4rem' }}>Delhivery Logistics Operations</span>
             <div style={{ fontSize: '0.8rem', color: 'var(--text-body)', lineHeight: '1.5', marginBottom: '1.2rem' }}>
               <div style={{ fontWeight: '600', color: 'var(--text-heading)' }}>
                 {order.shippingCarrier || 'Delhivery Logistics'} ({order.shippingMethod || 'Delhivery Express'})
@@ -1576,14 +1592,49 @@ const OrderAdminCard = ({ order, updateOrderStatus }) => {
                   🚚 Expected EDD: {order.expectedDeliveryDate}
                 </div>
               )}
-              <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>
-                AWB: <strong>{order.waybill || `DLV${String(order.id || order._id).slice(-8).toUpperCase()}IN`}</strong>
+              <div style={{ fontSize: '0.75rem', color: 'var(--text-heading)', marginTop: '0.3rem' }}>
+                AWB: <strong>{awb}</strong>
               </div>
+
+              {/* Action buttons for Delhivery */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', marginTop: '0.8rem' }}>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  style={{ padding: '0.35rem 0.6rem', fontSize: '0.7rem', textTransform: 'uppercase' }}
+                  onClick={handleCreateShipment}
+                  disabled={isActionLoading}
+                >
+                  Create Delhivery Shipment
+                </button>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  style={{ padding: '0.35rem 0.6rem', fontSize: '0.7rem', textTransform: 'uppercase' }}
+                  onClick={handleSchedulePickup}
+                  disabled={isActionLoading}
+                >
+                  Schedule Pickup
+                </button>
+                <button
+                  type="button"
+                  className="btn-primary"
+                  style={{ padding: '0.35rem 0.6rem', fontSize: '0.7rem', textTransform: 'uppercase' }}
+                  onClick={handleViewLabel}
+                >
+                  Generate Shipping Label
+                </button>
+              </div>
+              {actionMsg && (
+                <div style={{ fontSize: '0.75rem', color: '#059669', marginTop: '0.4rem', fontWeight: '600' }}>
+                  {actionMsg}
+                </div>
+              )}
             </div>
 
             <span style={{ fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)', display: 'block', marginBottom: '0.4rem' }}>Delivery Address</span>
             <div style={{ fontSize: '0.8rem', color: 'var(--text-body)', lineHeight: '1.5', marginBottom: '1.2rem' }}>
-              {order.shippingAddress}
+              {typeof order.shippingAddress === 'string' ? order.shippingAddress : JSON.stringify(order.shippingAddress)}
             </div>
 
             <div style={{ paddingTop: '0.8rem', borderTop: '1px solid var(--border-color)', display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>

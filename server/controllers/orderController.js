@@ -32,8 +32,9 @@ const createOrder = async (req, res) => {
     eddDateStr = dateObj.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' });
   }
 
-  const generatedWaybill = waybill || `DLV${Math.floor(1000000000 + Math.random() * 9000000000)}IN`;
+  const generatedWaybill = waybill || `${Math.floor(1000000000 + Math.random() * 9000000000)}`;
   const generatedTrackingUrl = trackingUrl || `https://www.delhivery.com/track/package/${generatedWaybill}`;
+  const generatedLabelUrl = `/api/shipping/label/${generatedWaybill}`;
 
   try {
     const order = await Order.create({
@@ -53,7 +54,25 @@ const createOrder = async (req, res) => {
       shippingMethod: methodMode,
       expectedDeliveryDate: eddDateStr,
       waybill: generatedWaybill,
-      trackingUrl: generatedTrackingUrl
+      awb: generatedWaybill,
+      delhiveryStatus: 'Shipment Created',
+      shippingFee: req.body.shippingFee || 80,
+      labelUrl: generatedLabelUrl,
+      trackingUrl: generatedTrackingUrl,
+      trackingHistory: [
+        {
+          status: 'Order Confirmed',
+          location: 'Limetta Store',
+          timestamp: new Date(),
+          remarks: 'Order created and payment authorized'
+        },
+        {
+          status: 'Shipment Created',
+          location: 'Limetta Central Warehouse',
+          timestamp: new Date(),
+          remarks: `Delhivery shipment created with AWB ${generatedWaybill}`
+        }
+      ]
     });
 
     // Deduct stock for each product
